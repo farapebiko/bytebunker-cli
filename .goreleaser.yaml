@@ -1,0 +1,77 @@
+# One tag publishes every channel: GitHub Releases, checksums, a cosign
+# signature and the container image other CI platforms copy the binary from.
+version: 2
+
+project_name: bytebunker
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: bytebunker
+    main: ./cmd/bytebunker
+    binary: bytebunker
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - formats: [tar.gz]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - NOTICE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+# Keyless signing through the release workflow's own OIDC identity, so there is
+# no signing key to store or rotate.
+signs:
+  - cmd: cosign
+    certificate: "${artifact}.pem"
+    args:
+      - sign-blob
+      - "--output-certificate=${certificate}"
+      - "--output-signature=${signature}"
+      - "${artifact}"
+      - --yes
+    artifacts: checksum
+    output: true
+
+dockers:
+  - image_templates:
+      - "bytebunker/cli:{{ .Version }}"
+      - "bytebunker/cli:{{ .Major }}"
+      - "bytebunker/cli:latest"
+    dockerfile: Dockerfile
+    extra_files:
+      - LICENSE
+      - NOTICE
+    build_flag_templates:
+      - "--label=org.opencontainers.image.licenses=Apache-2.0"
+      - "--label=org.opencontainers.image.version={{ .Version }}"
+      - "--label=org.opencontainers.image.revision={{ .FullCommit }}"
+      - "--label=org.opencontainers.image.source={{ .GitURL }}"
+
+release:
+  footer: |
+    Verify a download:
+      cosign verify-blob checksums.txt \
+        --certificate checksums.txt.pem \
+        --signature checksums.txt.sig \
+        --certificate-identity-regexp 'https://github.com/farapebiko/bytebunker-cli/.*' \
+        --certificate-oidc-issuer https://token.actions.githubusercontent.com
+      sha256sum -c checksums.txt --ignore-missing
