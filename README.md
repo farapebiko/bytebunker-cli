@@ -3,7 +3,7 @@
 Publish container images to a [ByteBunker](https://github.com/farapebiko) registry from CI **without storing a secret anywhere**.
 
 ```yaml
-- uses: farapebiko/login-action@v1
+- uses: farapebiko/bytebunker-login-action@v1
   with:
     registry: registry.example.com
     trust-id: ${{ vars.BYTEBUNKER_TRUST_ID }}
@@ -62,6 +62,8 @@ tampered document cannot redirect your identity token to another host.
 
 `permissions: id-token: write` is required — without it GitHub will not mint a token.
 
+Use the action, which installs the CLI and runs `login` for you:
+
 ```yaml
 permissions:
   contents: read
@@ -69,17 +71,26 @@ permissions:
 
 steps:
   - uses: actions/checkout@v5
-  - run: bytebunker login
-    env:
-      BYTEBUNKER_REGISTRY: ${{ vars.BYTEBUNKER_REGISTRY }}
-      BYTEBUNKER_TRUST_ID: ${{ vars.BYTEBUNKER_TRUST_ID }}
+  - uses: farapebiko/bytebunker-login-action@v1
+    with:
+      registry: ${{ vars.BYTEBUNKER_REGISTRY }}
+      trust-id: ${{ vars.BYTEBUNKER_TRUST_ID }}
   - uses: docker/build-push-action@v6
     with:
       push: true
       tags: ${{ env.BYTEBUNKER_IMAGE }}:${{ github.sha }}
 ```
 
-`BYTEBUNKER_IMAGE` is exported to later steps automatically through `GITHUB_ENV`, and the credential is masked from the log.
+Or call the CLI yourself, if it is already on the runner:
+
+```yaml
+  - run: bytebunker login
+    env:
+      BYTEBUNKER_REGISTRY: ${{ vars.BYTEBUNKER_REGISTRY }}
+      BYTEBUNKER_TRUST_ID: ${{ vars.BYTEBUNKER_TRUST_ID }}
+```
+
+Either way `BYTEBUNKER_IMAGE` is exported to later steps through `GITHUB_ENV`, and the credential is masked from the log.
 
 ## GitLab CI
 
